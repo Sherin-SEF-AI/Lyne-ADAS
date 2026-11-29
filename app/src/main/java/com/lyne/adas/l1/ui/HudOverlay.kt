@@ -1,5 +1,8 @@
 package com.lyne.adas.l1.ui
 
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -43,7 +46,6 @@ fun HudOverlay(
     result: FusionResult?,
     frameAspect: Float,
     palette: LynePalette,
-    phase: Float,
     modifier: Modifier = Modifier,
     showHorizon: Boolean = false,
 ) {
@@ -51,9 +53,14 @@ fun HudOverlay(
     val boxes = remember { BoxAnimator() }
     val corridorSmoother = remember { CorridorSmoother() }
     val corridorCache = remember { arrayOfNulls<Any>(2) } // [frameId, Corridor?]
+    // Redraw clock for box/corridor interpolation, capped at ~30 Hz (the display runs at 60-120 Hz,
+    // and redrawing at that rate cost more CPU than the detector). Read only in the draw phase,
+    // so it invalidates this canvas and never recomposes the screen.
+    val tick = remember { mutableLongStateOf(0L) }
+    LaunchedEffect(Unit) { while (true) { delay(REDRAW_INTERVAL_MS); tick.longValue = System.nanoTime() } }
     Canvas(modifier = modifier) {
+        @Suppress("UNUSED_VARIABLE") val t = tick.longValue
         val now = System.nanoTime()
-        @Suppress("UNUSED_VARIABLE") val tick = phase // read so the canvas redraws every animation frame
         val map = fillCenterMapper(size.width, size.height, frameAspect)
 
         // Corridor: rebuilt only when a new fusion result arrives, eased every frame.
@@ -368,3 +375,5 @@ internal fun FusionResult.showBraking(): Boolean {
 }
 
 private const val BRAKING_HIGHLIGHT_MIN_KPH = 15f
+
+private const val REDRAW_INTERVAL_MS = 33L

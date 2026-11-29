@@ -20,6 +20,7 @@ class LyneApp : Application() {
                 StrictMode.VmPolicy.Builder().detectLeakedClosableObjects().penaltyLog().build()
             )
         }
+        com.lyne.adas.l1.inference.LiteRtEngine.attachStore(this, BuildConfig.VERSION_CODE)
         Log.i(TAG, "Lyne ADAS starting (debug=${BuildConfig.DEBUG})")
     }
 

@@ -43,7 +43,10 @@ object DelegateFactory {
     }
 
     /** Build options for one backend, or null if that backend is unavailable on this device. */
-    fun build(backend: Backend, threads: Int): Built? = try {
+    /** Where the GPU delegate may cache compiled kernels (cuts ~1.3 s per model off later starts). */
+    @Volatile var gpuCacheDir: String? = null
+
+    fun build(backend: Backend, threads: Int, gpuFullPrecision: Boolean = false, modelToken: String? = null): Built? = try {
         when (backend) {
             Backend.NNAPI -> {
                 val d = NnApiDelegate()
@@ -56,7 +59,11 @@ object DelegateFactory {
                     null
                 } else {
                     // Default options; the per-device best-options type isn't on the compile classpath.
-                    val d = GpuDelegate()
+                    // fp16 by default; full precision for models whose activations overflow fp16.
+                    val opts = GpuDelegate.Options().setPrecisionLossAllowed(!gpuFullPrecision)
+                    val dir = gpuCacheDir
+                    if (dir != null && modelToken != null) opts.setSerializationParams(dir, "$modelToken-${if (gpuFullPrecision) 32 else 16}")
+                    val d = GpuDelegate(opts)
                     Built(Interpreter.Options().addDelegate(d), d, Backend.GPU)
                 }
             }

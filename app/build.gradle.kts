@@ -124,6 +124,7 @@ dependencies {
 
     implementation(libs.litert)
     implementation(libs.litert.gpu)
+    implementation(libs.litert.gpu.api) // GpuDelegateFactory.Options; without it the GPU delegate fails to load
     implementation(libs.litert.support)
     implementation(libs.litert.metadata)
 

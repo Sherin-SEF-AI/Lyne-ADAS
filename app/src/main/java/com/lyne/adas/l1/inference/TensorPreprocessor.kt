@@ -46,41 +46,38 @@ class TensorPreprocessor(
         scaled.getPixels(pixels, 0, w, 0, 0, w, h)
         meanLuma = Luma.sparseMean(pixels, w, h)
         dst.rewind()
-        when (dataType) {
-            DataType.FLOAT32 -> {
-                var i = 0
-                while (i < pixels.size) {
-                    val p = pixels[i]
-                    dst.putFloat(((p shr 16) and 0xFF) / 255f)
-                    dst.putFloat(((p shr 8) and 0xFF) / 255f)
-                    dst.putFloat((p and 0xFF) / 255f)
-                    i++
-                }
+        // Per-channel lookup tables and one bulk copy: the per-value put/divide/round this replaced
+        // cost more CPU than the model itself on mid-range phones.
+        if (dataType == DataType.FLOAT32) {
+            val f = floatOut!!
+            var i = 0; var o = 0
+            while (i < pixels.size) {
+                val p = pixels[i]
+                f[o] = floatLut[(p shr 16) and 0xFF]; f[o + 1] = floatLut[(p shr 8) and 0xFF]; f[o + 2] = floatLut[p and 0xFF]
+                i++; o += 3
             }
-            DataType.UINT8 -> {
-                var i = 0
-                while (i < pixels.size) {
-                    val p = pixels[i]
-                    dst.put(((p shr 16) and 0xFF).toByte())
-                    dst.put(((p shr 8) and 0xFF).toByte())
-                    dst.put((p and 0xFF).toByte())
-                    i++
-                }
+            dst.asFloatBuffer().put(f)
+        } else {
+            val bOut = byteOut!!
+            var i = 0; var o = 0
+            while (i < pixels.size) {
+                val p = pixels[i]
+                bOut[o] = byteLut[(p shr 16) and 0xFF]; bOut[o + 1] = byteLut[(p shr 8) and 0xFF]; bOut[o + 2] = byteLut[p and 0xFF]
+                i++; o += 3
             }
-            else -> { // INT8 (or other quantized): q = round(norm/scale + zeroPoint)
-                val s = if (scale == 0f) 1f / 255f else scale
-                var i = 0
-                while (i < pixels.size) {
-                    val p = pixels[i]
-                    dst.put(quantize(((p shr 16) and 0xFF) / 255f, s))
-                    dst.put(quantize(((p shr 8) and 0xFF) / 255f, s))
-                    dst.put(quantize((p and 0xFF) / 255f, s))
-                    i++
-                }
-            }
+            dst.put(bOut)
         }
         dst.rewind()
     }
+
+    private val floatLut = FloatArray(256) { it / 255f }
+    /** UINT8: raw value; INT8 (or other quantized): q = round(norm/scale + zeroPoint). */
+    private val byteLut = ByteArray(256) { v ->
+        if (dataType == DataType.UINT8) v.toByte()
+        else quantize(v / 255f, if (scale == 0f) 1f / 255f else scale)
+    }
+    private val floatOut = if (dataType == DataType.FLOAT32) FloatArray(w * h * 3) else null
+    private val byteOut = if (dataType == DataType.FLOAT32) null else ByteArray(w * h * 3)
 
     private fun quantize(norm: Float, s: Float): Byte {
         val q = Math.round(norm / s) + zeroPoint

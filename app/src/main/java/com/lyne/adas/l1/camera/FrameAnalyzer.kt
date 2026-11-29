@@ -39,6 +39,7 @@ class FrameAnalyzer(
                 onStats.invoke(stats)
             } catch (t: Throwable) { Log.w("FrameAnalyzer", "stats failed", t) }
         }
+        if (!scheduler.wantsFrame()) { image.close(); return } // paced: skip the conversion too
         val dst = pool.acquire()
         if (dst == null) {
             perf.frameDropped()

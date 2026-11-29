@@ -194,6 +194,7 @@ class AdasController(
         // GPS speed, held and dead-reckoned with the IMU through short outages (tunnels, underpasses).
         val speed = if (video) config.videoTestSpeedKph / 3.6f else location.fusedSpeedMps
         val speedEstimated = !video && location.speedEstimated
+        scheduler?.setSpeed(speed, nowMs)
         motion.longAccel = location.longAccel
         val geom = geometry(f)
         // The lane-line detector measures in metres with the same geometry (used from the next frame on).

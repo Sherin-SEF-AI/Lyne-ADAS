@@ -1,5 +1,9 @@
 package com.lyne.adas.l1.ui
 
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
 import android.view.View
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -62,13 +66,6 @@ fun HudScreen(
 ) {
     val p = palette()
     val top = state.fusion?.topSeverity ?: Severity.NONE
-    val transition = rememberInfiniteTransition(label = "hud")
-    val phase by transition.animateFloat(
-        0f, 1f, infiniteRepeatable(tween(2400, easing = LinearEasing), RepeatMode.Restart), label = "phase",
-    )
-    val pulse by transition.animateFloat(
-        0.15f, 0.85f, infiniteRepeatable(tween(520), RepeatMode.Reverse), label = "pulse",
-    )
     val bannerColor by animateColorAsState(p.severityColor(top), label = "banner")
     var lastTouch by remember { mutableLongStateOf(System.nanoTime()) }
     var controlsVisible by remember { mutableStateOf(true) }
@@ -77,7 +74,7 @@ fun HudScreen(
     Box(Modifier.fillMaxSize().background(p.background)) {
         AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
 
-        HudOverlay(result = state.fusion, frameAspect = state.frameAspect, palette = p, phase = phase, modifier = Modifier.fillMaxSize(), showHorizon = state.showPerf)
+        HudOverlay(result = state.fusion, frameAspect = state.frameAspect, palette = p, modifier = Modifier.fillMaxSize(), showHorizon = state.showPerf)
 
         // Tapping the road brings the controls back (they fade out so the view stays clear).
         Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { lastTouch = System.nanoTime() } })
@@ -86,7 +83,7 @@ fun HudScreen(
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.35f), 0.22f to Color.Transparent, 0.8f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.35f))))
 
         if (top == Severity.CRITICAL) {
-            Box(Modifier.fillMaxSize().border(7.dp, p.critical.copy(alpha = pulse)))
+            CriticalBorder(p.critical)
         }
 
         // Top bar.
@@ -174,3 +171,19 @@ fun HudScreen(
 }
 
 private const val CONTROLS_HIDE_MS = 6000L
+
+/**
+ * Pulsing red frame while a critical warning is up. The animation lives here (only composed while
+ * critical) and is read in the draw phase, so it never recomposes the driving screen.
+ */
+@Composable
+private fun CriticalBorder(color: Color) {
+    val pulse = rememberInfiniteTransition(label = "critical").animateFloat(
+        0.15f, 0.85f, infiniteRepeatable(tween(520), RepeatMode.Reverse), label = "pulse",
+    )
+    Box(Modifier.fillMaxSize().drawBehind {
+        val w = 7.dp.toPx()
+        drawRect(color.copy(alpha = pulse.value), topLeft = Offset(w / 2, w / 2),
+            size = Size(size.width - w, size.height - w), style = Stroke(w))
+    })
+}
